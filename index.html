@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>商品ポートフォリオ 分布図</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=DM+Mono:wght@400;500&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #f4f5f7;
+    color: #1a1a2e;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-weight: 400;
+    min-height: 100vh;
+    padding: 28px 32px;
+  }
+  header { margin-bottom: 20px; }
+  h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; color: #111; }
+  .header-sub { font-size: 12px; color: #666; }
+
+  /* ===== 凡例 ===== */
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+    padding: 12px 16px;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 10px;
+    align-items: center;
+  }
+  .legend-title { font-size: 11px; font-weight: 700; color: #444; margin-right: 4px; }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #333;
+  }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .legend-sep { width: 1px; height: 16px; background: #ddd; margin: 0 4px; }
+
+  /* ===== レイアウト ===== */
+  .main-layout {
+    display: grid;
+    grid-template-columns: 460px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+
+  /* ===== リストパネル ===== */
+  .list-panel {
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 12px;
+    overflow: hidden;
+    position: sticky;
+    top: 20px;
+    max-height: calc(100vh - 60px);
+    display: flex;
+    flex-direction: column;
+  }
+  .list-header { padding: 12px 14px 10px; border-bottom: 1px solid #eee; flex-shrink: 0; }
+  .list-header-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .list-header-title { font-size: 12px; font-weight: 700; color: #222; }
+  .search-box {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid #ddd;
+    border-radius: 7px;
+    font-size: 12px;
+    font-family: 'Noto Sans JP', sans-serif;
+    color: #222;
+    background: #fafafa;
+    outline: none;
+    margin-bottom: 8px;
+  }
+  .search-box:focus { border-color: #4a6fa5; background: #fff; }
+
+  /* ソートボタン */
+  .sort-btns {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .sort-btn {
+    padding: 4px 10px;
+    border: 1px solid #ddd;
+    border-radius: 99px;
+    font-size: 10px;
+    font-weight: 500;
+    color: #444;
+    background: #f5f5f5;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .sort-btn:hover { border-color: #4a6fa5; color: #4a6fa5; background: #eef2ff; }
+  .sort-btn.active { background: #4a6fa5; color: #fff; border-color: #4a6fa5; }
+
+  /* カラム見出し */
+  .list-cols {
+    display: grid;
+    grid-template-columns: 14px 1fr 72px 72px 44px 52px;
+    gap: 0;
+    padding: 5px 14px;
+    background: #f5f5f5;
+    border-bottom: 1px solid #e8e8e8;
+    flex-shrink: 0;
+  }
+  .list-col-label {
+    font-size: 10px;
+    color: #555;
+    font-weight: 700;
+    font-family: 'DM Mono', monospace;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* リスト本体 */
+  .list-body { overflow-y: auto; flex: 1; }
+  .list-body::-webkit-scrollbar { width: 4px; }
+  .list-body::-webkit-scrollbar-track { background: transparent; }
+  .list-body::-webkit-scrollbar-thumb { background: #ccc; border-radius: 4px; }
+
+  .list-row {
+    display: block;
+    padding: 7px 14px;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+  .list-row:hover { background: #f0f4ff; }
+  .list-row.selected { background: #e8eeff; }
+
+  .row-top {
+    display: grid;
+    grid-template-columns: 14px 1fr 72px 72px 44px 52px;
+    align-items: center;
+    gap: 0;
+  }
+  .row-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .row-name {
+    font-size: 11px;
+    font-weight: 500;
+    color: #1a1a2e;
+    white-space: normal;
+    word-break: break-all;
+    line-height: 1.5;
+    padding-right: 8px;
+  }
+  .list-row.selected .row-name { color: #3a5fc4; }
+  .row-val {
+    font-size: 10.5px;
+    font-family: 'DM Mono', monospace;
+    color: #333;
+    text-align: right;
+    font-weight: 500;
+  }
+  .row-val.active-sort { color: #3a5fc4; font-weight: 700; }
+  .cat-badge {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 99px;
+    margin-left: 5px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .select-count {
+    font-size: 11px;
+    font-weight: 500;
+    color: #4a6fa5;
+    padding: 6px 14px;
+    border-top: 1px solid #eee;
+    background: #f8f9ff;
+    flex-shrink: 0;
+  }
+
+  /* ===== チャートパネル ===== */
+  .charts-panel { display: flex; flex-direction: column; gap: 18px; }
+  .chart-card {
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 12px;
+    padding: 22px 26px;
+  }
+  .chart-number { font-family: 'DM Mono', monospace; font-size: 10px; color: #999; letter-spacing: 0.15em; margin-bottom: 3px; }
+  .chart-title { font-size: 14px; font-weight: 700; color: #111; }
+  .chart-desc { font-size: 11px; color: #666; margin-top: 3px; }
+  .chart-wrap { position: relative; width: 100%; height: 290px; margin-top: 16px; }
+
+  /* ===== ツールチップ ===== */
+  .tooltip-custom {
+    position: fixed;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    z-index: 999;
+    min-width: 190px;
+    display: none;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+  }
+  .tooltip-name { font-weight: 700; font-size: 13px; margin-bottom: 7px; color: #111; }
+  .tooltip-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    color: #666;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    margin-top: 3px;
+  }
+  .tooltip-val { color: #111; font-weight: 700; }
+  .tooltip-badge {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 10px;
+    background: #edf2ff;
+    color: #3a5fc4;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-weight: 500;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>商品ポートフォリオ 分布図</h1>
+  <p class="header-sub">リストの商品をクリックすると分布図の点がハイライトされます（複数選択可）</p>
+</header>
+
+<!-- 凡例 -->
+<div class="legend-bar">
+  <span class="legend-title">ドットの色：</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#2563eb;"></span>自社商品（20年以上）</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#dc2626;"></span>他社商品（20年以上）</span>
+  <span class="legend-item"><span class="legend-dot" style="background:#9ca3af;"></span>その他の商品</span>
+  <span class="legend-sep"></span>
+  <span class="legend-title" style="margin-left:4px;">分類：</span>
+  <span class="legend-item"><span style="font-size:11px;background:#e67e2222;color:#e67e22;border:1px solid #e67e2255;padding:1px 8px;border-radius:99px;font-weight:600;">⚔️ 攻める</span></span>
+  <span class="legend-item"><span style="font-size:11px;background:#27ae6022;color:#27ae60;border:1px solid #27ae6055;padding:1px 8px;border-radius:99px;font-weight:600;">🌱 育てる</span></span>
+  <span class="legend-item"><span style="font-size:11px;background:#2980b922;color:#2980b9;border:1px solid #2980b955;padding:1px 8px;border-radius:99px;font-weight:600;">🛡️ 守る</span></span>
+  <span class="legend-item"><span style="font-size:11px;background:#e74c3c22;color:#e74c3c;border:1px solid #e74c3c55;padding:1px 8px;border-radius:99px;font-weight:600;">🗑️ 捨てる</span></span>
+  <span class="legend-sep"></span>
+  <span class="legend-item"><span class="legend-dot" style="background:#e8453c; border: 2px solid #c0392b;"></span>選択中（強調表示）</span>
+</div>
+
+<div class="main-layout">
+
+  <!-- LIST PANEL -->
+  <div class="list-panel">
+    <div class="list-header">
+      <div class="list-header-top">
+        <p class="list-header-title">商品リスト <span id="total-count" style="color:#888;font-weight:400;font-size:11px;"></span></p>
+      </div>
+      <input class="search-box" id="search" type="text" placeholder="商品名で絞り込み...">
+      <div class="sort-btns">
+        <span class="sort-label" style="font-size:10px;color:#666;font-weight:500;align-self:center;margin-right:2px;">並び替え：</span>
+        <button class="sort-btn active" data-key="name" data-dir="asc">商品名</button>
+        <button class="sort-btn" data-key="sales" data-dir="desc">売上↓</button>
+        <button class="sort-btn" data-key="profit" data-dir="desc">粗利額↓</button>
+        <button class="sort-btn" data-key="delivery" data-dir="desc">納入数↓</button>
+        <button class="sort-btn" data-key="margin" data-dir="desc">粗利率↓</button>
+        <button class="sort-btn" data-key="category" data-dir="asc">分類別</button>
+      </div>
+    </div>
+    <div class="list-cols">
+      <span></span>
+      <span class="list-col-label">商品名</span>
+      <span class="list-col-label" style="text-align:right">売上</span>
+      <span class="list-col-label" style="text-align:right">粗利額</span>
+      <span class="list-col-label" style="text-align:right">納入</span>
+      <span class="list-col-label" style="text-align:right">粗利率</span>
+    </div>
+    <div class="list-body" id="list-body"></div>
+    <div class="select-count" id="select-count" style="display:none;"></div>
+  </div>
+
+  <!-- CHARTS PANEL -->
+  <div class="charts-panel">
+    <div class="chart-card">
+      <p class="chart-number">CHART 01</p>
+      <p class="chart-title">売上 vs 粗利益額</p>
+      <p class="chart-desc">縦軸：純売上額　横軸：粗利益額</p>
+      <div class="chart-wrap"><canvas id="c1"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <p class="chart-number">CHART 02</p>
+      <p class="chart-title">納入件数 vs 粗利率</p>
+      <p class="chart-desc">縦軸：納入件数　横軸：粗利率（%）</p>
+      <div class="chart-wrap"><canvas id="c2"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <p class="chart-number">CHART 03</p>
+      <p class="chart-title">売上 vs 粗利率</p>
+      <p class="chart-desc">縦軸：純売上額　横軸：粗利率（%）</p>
+      <div class="chart-wrap"><canvas id="c3"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="tooltip-custom" id="tt">
+  <div class="tooltip-name" id="tt-name"></div>
+  <div class="tooltip-row"><span>売上</span><span class="tooltip-val" id="tt-sales"></span></div>
+  <div class="tooltip-row"><span>粗利益額</span><span class="tooltip-val" id="tt-profit"></span></div>
+  <div class="tooltip-row"><span>粗利率</span><span class="tooltip-val" id="tt-margin"></span></div>
+  <div class="tooltip-row"><span>納入件数</span><span class="tooltip-val" id="tt-delivery"></span></div>
+  <div id="tt-sel"></div>
+</div>
+
+<script>
+const OWN_20 = new Set(["PW 2010","PW 1810","PW 1506","DO（和文）2510","製剤 200gx2","PW 1805","DO 2010","PW 3010","PW 2510","ｱﾝﾁｳﾑ 5万 20","ST 1005","PW 2513","DO 1810","PW 1808","DO 1506","OP白 3g箱","CNﾌｧｲｻﾞｰ 長3g箱","J US白500g缶","PW 4010","Ｗ　新 50g缶","Ｗ新 100g箱","DO 1808","DO 1306","FC 2010","DO和 1810","Ｗ　新 100g缶","PW 1306","CNｴｽｴｽ長 1g","OP(JIS無)10gx30AL袋","DO和 1506","Ｗ　新50g箱","PW 1510","US白250g缶","OP白 10g缶","US袋白200g缶","US(無地)200g缶","AJ 5gｶﾐﾛｰﾙ","AJ 7gｶﾐﾛｰﾙ","製剤 200gx5"]);
+const OTHER_20 = new Set(["ﾊB白40UP 16","ﾊB白40DOWN16","ﾊ 白 40DOWN"]);
+
+function classify(d) {
+  if (d.margin < 0) return '捨てる';
+  if (d.delivery >= 15 && d.sales >= 10000000 && d.margin >= 30) return '攻める';
+  if (d.delivery >= 15 && d.margin >= 30) return '育てる';
+  if (d.delivery < 15 && d.margin >= 30) return '守る';
+  return '捨てる';
+}
+
+const CAT_COLOR = { '攻める':'#e67e22', '育てる':'#27ae60', '守る':'#2980b9', '捨てる':'#e74c3c' };
+const CAT_LABEL = { '攻める':'⚔️ 攻める', '育てる':'🌱 育てる', '守る':'🛡️ 守る', '捨てる':'🗑️ 捨てる' };
+
+const DATA = [{"name":"FC 2010","sales":5616758,"profit":-156606,"delivery":2,"margin":-2.8},{"name":"OP白 10g缶","sales":4341731,"profit":-69885,"delivery":21,"margin":-1.6},{"name":"OP白 3g箱","sales":9599029,"profit":387904,"delivery":1,"margin":4.0},{"name":"乾燥剤シート（C3070-","sales":27951000,"profit":464640,"delivery":1,"margin":1.7},{"name":"CNｴｽｴｽ長 1g","sales":5278735,"profit":564740,"delivery":1,"margin":10.7},{"name":"ﾊB白40DOWN16","sales":6175381,"profit":604629,"delivery":1,"margin":9.8},{"name":"ｲﾝｼﾞｹｰﾀｰF緑on6","sales":4118765,"profit":808585,"delivery":7,"margin":19.6},{"name":"ﾊ 白 40DOWN","sales":5396329,"profit":988079,"delivery":2,"margin":18.3},{"name":"ｲﾝｼﾞｹｰﾀｰF5-10","sales":5897359,"profit":1178909,"delivery":9,"margin":20.0},{"name":"金属ｷｬｯﾌﾟ(関西色)№8","sales":5206740,"profit":1264956,"delivery":1,"margin":24.3},{"name":"DO 1808","sales":6161119,"profit":1271851,"delivery":11,"margin":20.6},{"name":"OP(JIS無)10gx30AL袋","sales":5092355,"profit":1293060,"delivery":23,"margin":25.4},{"name":"製剤 200gx5","sales":3395190,"profit":1339158,"delivery":2,"margin":39.4},{"name":"DO和 1506","sales":5075928,"profit":1378003,"delivery":2,"margin":27.1},{"name":"CNﾌｧｲｻﾞｰ 長3g箱","sales":9484697,"profit":1416857,"delivery":1,"margin":14.9},{"name":"DO 1306","sales":5704857,"profit":1444918,"delivery":5,"margin":25.3},{"name":"Ｗ　新50g箱","sales":4982487,"profit":1446732,"delivery":12,"margin":29.0},{"name":"AJ 7gｶﾐﾛｰﾙ","sales":3429426,"profit":1545982,"delivery":1,"margin":45.1},{"name":"AJ 5gｶﾐﾛｰﾙ","sales":3614886,"profit":1560636,"delivery":2,"margin":43.2},{"name":"US(無地)200g缶","sales":3732729,"profit":1573671,"delivery":1,"margin":42.2},{"name":"CNｾﾞｵﾗｲﾄ(F-9)　4g連","sales":5249200,"profit":1584110,"delivery":1,"margin":30.2},{"name":"ｶﾗｯとﾋｰﾛｰ(ｵﾚﾝｼﾞ)ﾏｸｱｹ","sales":3456924,"profit":1624881,"delivery":1,"margin":47.0},{"name":"DO 1506","sales":9762518,"profit":1726444,"delivery":14,"margin":17.7},{"name":"ﾊB白40UP 16","sales":16673824,"profit":1737760,"delivery":1,"margin":10.4},{"name":"PW 1510","sales":4674267,"profit":1745169,"delivery":12,"margin":37.3},{"name":"DO和 1810","sales":5607645,"profit":1763204,"delivery":1,"margin":31.4},{"name":"US白250g缶","sales":4417390,"profit":1852524,"delivery":2,"margin":41.9},{"name":"HDP-S3ｇ","sales":7644780,"profit":1855260,"delivery":1,"margin":24.3},{"name":"ｱﾝﾁｳﾑ 5万 20","sales":11385320,"profit":1979805,"delivery":5,"margin":17.4},{"name":"脱臭乾燥剤1g 30×70","sales":17407548,"profit":2014830,"delivery":1,"margin":11.6},{"name":"US袋白200g缶","sales":3973223,"profit":2079886,"delivery":11,"margin":52.4},{"name":"PW 1306","sales":5301369,"profit":2167080,"delivery":18,"margin":40.9},{"name":"DO 1810","sales":9982692,"profit":2351936,"delivery":12,"margin":23.6},{"name":"CNｾﾞｵﾗｲﾄ(A-4)３g連","sales":10550100,"profit":2352900,"delivery":1,"margin":22.3},{"name":"PW 4010","sales":7396835,"profit":2456515,"delivery":5,"margin":33.2},{"name":"DO 2010","sales":15640533,"profit":2503862,"delivery":13,"margin":16.0},{"name":"Ｗ　新 100g缶","sales":5538326,"profit":2814475,"delivery":18,"margin":50.8},{"name":"Ｗ　新 50g缶","sales":7051875,"profit":2841450,"delivery":29,"margin":40.3},{"name":"PW 1808","sales":9972227,"profit":3011041,"delivery":23,"margin":30.2},{"name":"Ｗ新 100g箱","sales":6807934,"profit":3059342,"delivery":13,"margin":44.9},{"name":"製剤 200gx2","sales":17297541,"profit":3172546,"delivery":4,"margin":18.3},{"name":"J US白500g缶","sales":9113732,"profit":3287475,"delivery":23,"margin":36.1},{"name":"PW 2510","sales":11714626,"profit":3605382,"delivery":24,"margin":30.8},{"name":"PW 2513","sales":10993799,"profit":3902993,"delivery":9,"margin":35.5},{"name":"PW 3010","sales":11824811,"profit":4216661,"delivery":9,"margin":35.7},{"name":"ST 1005","sales":11139700,"profit":4340600,"delivery":4,"margin":39.0},{"name":"PW 1805","sales":16463909,"profit":5336165,"delivery":19,"margin":32.4},{"name":"活性炭ｼｰﾄ3070全星","sales":17017077,"profit":5345222,"delivery":1,"margin":31.4},{"name":"Ｓ３０７０","sales":18355645,"profit":5356527,"delivery":9,"margin":29.2},{"name":"DO（和文）2510","sales":19095060,"profit":6689192,"delivery":1,"margin":35.0},{"name":"PW 1506","sales":19848201,"profit":8315925,"delivery":27,"margin":41.9},{"name":"活性炭ｼｰﾄHG3574","sales":18738225,"profit":8496785,"delivery":1,"margin":45.3},{"name":"PW 1810","sales":28234414,"profit":9091151,"delivery":21,"margin":32.2},{"name":"PW 2010","sales":57761146,"profit":14828471,"delivery":23,"margin":25.7}];
+
+function dotColor(name) {
+  if (OWN_20.has(name))   return '#2563eb';
+  if (OTHER_20.has(name)) return '#dc2626';
+  return '#9ca3af';
+}
+
+const fmtM   = v => '¥' + Math.round(v/1000).toLocaleString() + '千円';
+const fmtSh  = v => '¥' + Math.round(v/1000).toLocaleString() + '千';
+const fmtPct = v => v.toFixed(1) + '%';
+
+const COLOR_SEL        = '#e8453c';
+const COLOR_SEL_BORDER = '#c0392b';
+
+let selected  = new Set();
+let sortKey   = 'name';
+let sortDir   = 'asc';
+
+// ===== LIST =====
+const listBody = document.getElementById('list-body');
+document.getElementById('total-count').textContent = `（${DATA.length}件）`;
+
+// ソートボタン
+document.querySelectorAll('.sort-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const key = btn.dataset.key;
+    const dir = btn.dataset.dir;
+    if (sortKey === key) {
+      sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+      btn.dataset.dir = sortDir;
+      // ▲▼更新
+      btn.textContent = key === 'name'     ? '商品名' :
+        key === 'sales'    ? (sortDir === 'desc' ? '売上↓'   : '売上↑') :
+        key === 'profit'   ? (sortDir === 'desc' ? '粗利額↓' : '粗利額↑') :
+        key === 'delivery' ? (sortDir === 'desc' ? '納入数↓' : '納入数↑') :
+        key === 'category' ? '分類別' :
+        (sortDir === 'desc' ? '粗利率↓' : '粗利率↑');
+    } else {
+      sortKey = key;
+      sortDir = dir;
+    }
+    document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderList();
+  });
+});
+
+const CAT_ORDER = { '攻める': 0, '育てる': 1, '守る': 2, '捨てる': 3 };
+function getSorted(arr) {
+  return [...arr].sort((a, b) => {
+    if (sortKey === 'name') {
+      let va = a.name, vb = b.name;
+      return sortDir === 'asc' ? va.localeCompare(vb, 'ja') : vb.localeCompare(va, 'ja');
+    }
+    if (sortKey === 'category') {
+      const oa = CAT_ORDER[classify(a)], ob = CAT_ORDER[classify(b)];
+      return sortDir === 'asc' ? oa - ob : ob - oa;
+    }
+    let va = a[sortKey], vb = b[sortKey];
+    return sortDir === 'asc' ? va - vb : vb - va;
+  });
+}
+
+function renderList() {
+  const query = document.getElementById('search').value.trim().toLowerCase();
+  listBody.innerHTML = '';
+  const visible = getSorted(DATA.filter(d => d.name.toLowerCase().includes(query)));
+
+  visible.forEach(d => {
+    const row = document.createElement('div');
+    row.className = 'list-row' + (selected.has(d.name) ? ' selected' : '');
+    row.dataset.name = d.name;
+
+    const color = dotColor(d.name);
+    const isSel = selected.has(d.name);
+
+    const cat = classify(d);
+    row.innerHTML = `
+      <div class="row-top">
+        <span class="row-dot" style="background:${isSel ? COLOR_SEL : color};${isSel ? 'border:2px solid '+COLOR_SEL_BORDER+';' : ''}"></span>
+        <span class="row-name">
+          ${d.name}
+          <span class="cat-badge" style="background:${CAT_COLOR[cat]}22;color:${CAT_COLOR[cat]};border:1px solid ${CAT_COLOR[cat]}55;">${CAT_LABEL[cat]}</span>
+        </span>
+        <span class="row-val ${sortKey==='sales'?'active-sort':''}">${fmtSh(d.sales)}</span>
+        <span class="row-val ${sortKey==='profit'?'active-sort':''}">${fmtSh(d.profit)}</span>
+        <span class="row-val ${sortKey==='delivery'?'active-sort':''}">${d.delivery}</span>
+        <span class="row-val ${sortKey==='margin'?'active-sort':''}">${d.margin.toFixed(1)}%</span>
+      </div>
+    `;
+    row.addEventListener('click', () => toggleSelect(d.name));
+    listBody.appendChild(row);
+  });
+
+  const sc = document.getElementById('select-count');
+  if (selected.size > 0) {
+    sc.style.display = 'block';
+    sc.textContent = `${selected.size}件選択中（クリックで解除）`;
+  } else {
+    sc.style.display = 'none';
+  }
+}
+
+function toggleSelect(name) {
+  selected.has(name) ? selected.delete(name) : selected.add(name);
+  renderList();
+  updateCharts();
+}
+
+document.getElementById('search').addEventListener('input', renderList);
+
+// ===== CHARTS =====
+function makeDatasets(xFn, yFn) {
+  const others = DATA.filter(d => !selected.has(d.name));
+  const sels   = DATA.filter(d =>  selected.has(d.name));
+  return [
+    {
+      label: 'normal',
+      data: others.map(d => ({ x: xFn(d), y: yFn(d), _d: d })),
+      backgroundColor: '#4a6fa5bb',
+      borderColor:     '#4a6fa5',
+      borderWidth: 1.5, pointRadius: 6, pointHoverRadius: 9, order: 2,
+    },
+    {
+      label: 'selected',
+      data: sels.map(d => ({ x: xFn(d), y: yFn(d), _d: d })),
+      backgroundColor: COLOR_SEL + 'dd',
+      borderColor:     COLOR_SEL_BORDER,
+      borderWidth: 2, pointRadius: 9, pointHoverRadius: 12, order: 1,
+    }
+  ];
+}
+
+const tt = document.getElementById('tt');
+function showTooltip(e, item) {
+  const d = item._d;
+  document.getElementById('tt-name').textContent    = d.name;
+  document.getElementById('tt-sales').textContent   = fmtM(d.sales);
+  document.getElementById('tt-profit').textContent  = fmtM(d.profit);
+  document.getElementById('tt-margin').textContent  = fmtPct(d.margin);
+  document.getElementById('tt-delivery').textContent= d.delivery + '件';
+  const selEl = document.getElementById('tt-sel');
+  selEl.innerHTML = selected.has(d.name) ? '<span class="tooltip-badge">選択中</span>' : '';
+  tt.style.display = 'block';
+}
+function hideTooltip() { tt.style.display = 'none'; }
+
+const gridColor  = '#f0f0f0';
+const tickColor  = '#555';
+const titleColor = '#666';
+
+function baseOpts(xLabel, yLabel, xFmt, yFmt, xMin, xMax, yMin, yMax) {
+  return {
+    responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    onHover: (e, els, chart) => {
+      if (els.length) { showTooltip(e.native, chart.data.datasets[els[0].datasetIndex].data[els[0].index]); }
+      else hideTooltip();
+    },
+    scales: {
+      x: { min: xMin, max: xMax,
+        title: { display: true, text: xLabel, color: titleColor, font: { size: 11 } },
+        ticks: { callback: v => xFmt(v), color: tickColor, font: { size: 10 } },
+        grid: { color: gridColor }, border: { color: '#ddd' } },
+      y: { min: yMin, max: yMax,
+        title: { display: true, text: yLabel, color: titleColor, font: { size: 11 } },
+        ticks: { callback: v => yFmt(v), color: tickColor, font: { size: 10 } },
+        grid: { color: gridColor }, border: { color: '#ddd' } }
+    }
+  };
+}
+
+const CFGS = [
+  { id:'c1', xFn: d=>d.profit,  yFn: d=>d.sales,    xL:'粗利益額（千円）', yL:'純売上額（千円）', xF:fmtM,    yF:fmtM,          xMn:-2000000, xMx:16000000, yMn:0, yMx:62000000 },
+  { id:'c2', xFn: d=>d.margin,  yFn: d=>d.delivery, xL:'粗利率 (%)',      yL:'納入件数',          xF:fmtPct,  yF:v=>v+'件',     xMn:-8, xMx:58, yMn:-1, yMx:32 },
+  { id:'c3', xFn: d=>d.margin,  yFn: d=>d.sales,    xL:'粗利率 (%)',      yL:'純売上額（千円）', xF:fmtPct,  yF:fmtM,          xMn:-8, xMx:58, yMn:0,  yMx:62000000 },
+];
+
+const chartInstances = CFGS.map(cfg =>
+  new Chart(document.getElementById(cfg.id), {
+    type: 'scatter',
+    data: { datasets: makeDatasets(cfg.xFn, cfg.yFn) },
+    options: baseOpts(cfg.xL, cfg.yL, cfg.xF, cfg.yF, cfg.xMn, cfg.xMx, cfg.yMn, cfg.yMx)
+  })
+);
+
+function updateCharts() {
+  chartInstances.forEach((chart, i) => {
+    const cfg = CFGS[i];
+    const ds = makeDatasets(cfg.xFn, cfg.yFn);
+    chart.data.datasets[0].data            = ds[0].data;
+    chart.data.datasets[0].backgroundColor = '#4a6fa5bb';
+    chart.data.datasets[0].borderColor     = '#4a6fa5';
+    chart.data.datasets[1].data            = ds[1].data;
+    chart.update();
+  });
+}
+
+document.addEventListener('mousemove', e => {
+  if (tt.style.display === 'block') {
+    tt.style.left = (e.clientX + 16) + 'px';
+    tt.style.top  = (e.clientY - 10) + 'px';
+  }
+});
+
+renderList();
+</script>
+</body>
+</html>
